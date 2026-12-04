@@ -25,3 +25,5 @@ logs/
 
 # Coverage
 coverage/
+
+.env.test
