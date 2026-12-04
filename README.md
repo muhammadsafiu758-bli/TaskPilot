@@ -8,7 +8,7 @@ It includes organization-based multi-tenancy, role-based access control, Kanban 
 
 ## Live Demo
 
-**Demo:** [https://task-forge-demo.vercel.app](https://task-forge-demo.vercel.app)
+**Demo:** https://task-pilot-bvlaep9m5-muhammadsafiu758-8905.vercel.app/
 
 ### Demo Account
 
