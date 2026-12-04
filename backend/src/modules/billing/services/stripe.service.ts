@@ -1,0 +1,88 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import Stripe from 'stripe';
+import { IBillingProvider } from '../interfaces/billing-provider.interface';
+
+@Injectable()
+export class StripeService implements IBillingProvider {
+  private readonly logger = new Logger(StripeService.name);
+  private stripe: InstanceType<typeof Stripe> | null = null;
+  private readonly stripeSecretKey: string;
+  private readonly webhookSecret: string;
+
+  constructor(private readonly configService: ConfigService) {
+    this.stripeSecretKey = this.configService.get<string>(
+      'billing.stripeSecretKey',
+      '',
+    );
+    this.webhookSecret = this.configService.get<string>(
+      'billing.stripeWebhookSecret',
+      '',
+    );
+  }
+
+  async createCustomer(
+    email: string,
+    name: string,
+    metadata: Record<string, string>,
+  ): Promise<{ id: string }> {
+    const customer = await this.getStripe().customers.create({
+      email,
+      name,
+      metadata,
+    });
+    this.logger.log(`Stripe customer created: ${customer.id}`);
+    return { id: customer.id };
+  }
+
+  async createCheckoutSession(
+    customerId: string,
+    priceId: string,
+    urls: { success: string; cancel: string },
+  ): Promise<{ url: string }> {
+    const session = await this.getStripe().checkout.sessions.create({
+      customer: customerId,
+      mode: 'subscription',
+      line_items: [{ price: priceId, quantity: 1 }],
+      success_url: urls.success,
+      cancel_url: urls.cancel,
+    });
+    return { url: session.url! };
+  }
+
+  async createPortalSession(
+    customerId: string,
+    returnUrl: string,
+  ): Promise<{ url: string }> {
+    const session = await this.getStripe().billingPortal.sessions.create({
+      customer: customerId,
+      return_url: returnUrl,
+    });
+    return { url: session.url };
+  }
+
+  constructWebhookEvent(rawBody: Buffer, signature: string): any {
+    return this.getStripe().webhooks.constructEvent(
+      rawBody,
+      signature,
+      this.webhookSecret,
+    );
+  }
+
+  async fetchSubscription(subscriptionId: string): Promise<any> {
+    return this.getStripe().subscriptions.retrieve(subscriptionId);
+  }
+  private getStripe(): InstanceType<typeof Stripe> {
+    if (!this.stripeSecretKey) {
+      throw new Error(
+        'Stripe is not configured. Set STRIPE_SECRET_KEY to enable billing operations.',
+      );
+    }
+
+    if (!this.stripe) {
+      this.stripe = new Stripe(this.stripeSecretKey);
+    }
+
+    return this.stripe;
+  }
+}
